@@ -39,6 +39,12 @@ Two files of logic. No magic. No surprise dependencies.
 pip install llm-free-rotator
 ```
 
+Or straight from source while waiting for the next release:
+
+```bash
+pip install "git+https://github.com/philipposk/llm-free-rotator"
+```
+
 Only runtime dependency: `requests`. Python 3.9+.
 
 ## Quick start
@@ -248,6 +254,30 @@ slow rotation decisions. Open an issue if you need it.
 **What's `last_used` for?** Cache locality. If a model just answered you,
 it's more likely to answer the next call within the same minute — fewer
 attempts on average. We do _not_ pin to it; we just start there.
+
+## Releasing
+
+This project uses [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/)
+via GitHub Actions — no API tokens stored in the repo.
+
+```bash
+# bump version in pyproject.toml + CHANGELOG.md, then:
+git tag v0.1.0
+git push origin v0.1.0
+gh release create v0.1.0 --generate-notes
+```
+
+The release event triggers `.github/workflows/publish.yml` which builds
+the sdist + wheel and uploads via OIDC.
+
+Manual fallback (one-off) — needs a PyPI account + API token from
+https://pypi.org/manage/account/token/ :
+
+```bash
+pip install build twine
+python -m build
+twine upload dist/*
+```
 
 ## Status
 

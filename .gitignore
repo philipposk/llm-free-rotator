@@ -13,3 +13,7 @@ dist/
 htmlcov/
 .DS_Store
 .env
+
+# PyPI build artefacts (kept out of git; produced by `python -m build`)
+dist/
+build/
