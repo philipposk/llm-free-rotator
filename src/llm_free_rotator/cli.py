@@ -13,6 +13,7 @@ import os
 import sys
 from typing import Optional
 
+from .base import ModelNotFree
 from .groq import GroqRotator
 from .nvidia import NvidiaRotator
 from .openrouter import OpenRouterRotator
@@ -49,7 +50,11 @@ def cmd_chat(args: argparse.Namespace) -> int:
     if args.system:
         messages.append({"role": "system", "content": args.system})
     messages.append({"role": "user", "content": args.prompt})
-    res = r.chat(messages, model=args.model, max_tokens=args.max_tokens, temperature=args.temperature)
+    try:
+        res = r.chat(messages, model=args.model, max_tokens=args.max_tokens, temperature=args.temperature)
+    except ModelNotFree as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     print(res.text)
     print(
         f"[provider={res.provider} model={res.model} "
