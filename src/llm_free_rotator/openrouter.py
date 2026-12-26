@@ -1,11 +1,12 @@
 """OpenRouter free-tier rotation."""
 from __future__ import annotations
 
-from typing import List
+from decimal import Decimal, InvalidOperation
+from typing import Any, Dict, List
 
 import requests
 
-from .base import FreeModel, Rotator, is_text_chat_openrouter_shape, rank
+from .base import FreeModel, ModelNotFree, Rotator, is_text_chat_openrouter_shape, rank
 
 
 API_MODELS = "https://openrouter.ai/api/v1/models"
@@ -33,10 +34,15 @@ _PREF = {
 
 
 def _is_free(rec: dict) -> bool:
-    p = rec.get("pricing") or {}
+    p = rec.get("pricing")
+    if not isinstance(p, dict):
+        return False
+    # OpenRouter treats an omitted per-request fee as zero, but token prices
+    # must be explicit. Exact decimals avoid rounding a small fee to zero.
     try:
-        return float(p.get("prompt", 1)) == 0 and float(p.get("completion", 1)) == 0
-    except (TypeError, ValueError):
+        return all(Decimal(str(value)).is_zero()
+                   for value in (p["prompt"], p["completion"], p.get("request", 0)))
+    except (InvalidOperation, KeyError, ValueError):
         return False
 
 
@@ -53,6 +59,18 @@ class OpenRouterRotator(Rotator):
         if app_name:
             headers["X-Title"] = app_name
         super().__init__(api_key, extra_headers=headers, **kwargs)
+
+    def _validate_pin(self, model: str) -> None:
+        # A suffix is not proof: a model might be unlisted or retired. Check
+        # fresh discovery for explicit pins; do not authorize from a stale cache.
+        plain_or_free = ":" not in model or (model.endswith(":free") and model.count(":") == 1)
+        if plain_or_free and any(m.id == model for m in self.list_models()):
+            return
+        raise ModelNotFree(f"{self.PROVIDER}: {model!r} is not a verified free text model")
+
+    def _routing_options(self) -> Dict[str, Any]:
+        # Discovery is cached; eligibility must also be enforced at dispatch.
+        return {"provider": {"max_price": {"prompt": 0, "completion": 0, "request": 0}}}
 
     def list_models(self) -> List[FreeModel]:
         r = requests.get(API_MODELS, headers=self._headers(), timeout=15)

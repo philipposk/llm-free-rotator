@@ -48,6 +48,10 @@ class FreeModel:
     weight: float = 0.0
 
 
+class ModelNotFree(ValueError):
+    """A pinned model does not meet the provider's free-routing policy."""
+
+
 class ProviderUnavailable(Exception):
     """Raised when no API key is configured."""
 
@@ -97,6 +101,13 @@ class Rotator(ABC):
         h.update(self.extra_headers)
         return h
 
+    def _validate_pin(self, model: str) -> None:
+        """Provider-specific admission check for named chat models."""
+
+    def _routing_options(self) -> Dict[str, Any]:
+        """Additional provider routing parameters for every outgoing request."""
+        return {}
+
     def _chat_one(
         self,
         messages: List[Message],
@@ -109,6 +120,7 @@ class Rotator(ABC):
             "messages": messages,
             "max_tokens": max_tokens,
             "temperature": temperature,
+            **self._routing_options(),
         }
         resp = requests.post(self.BASE_URL, headers=self._headers(), json=payload, timeout=self.timeout)
         resp.raise_for_status()
@@ -172,6 +184,7 @@ class Rotator(ABC):
     ) -> ChatResult:
         """Chat. If `model` is a rotation sentinel, walk the free list; else call the named model directly."""
         if model not in ROTATE_SENTINELS:
+            self._validate_pin(model)
             return self._chat_one(messages, model, max_tokens, temperature)
 
         skip = set(skip or [])
