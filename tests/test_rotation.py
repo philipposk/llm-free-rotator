@@ -111,10 +111,12 @@ def test_all_fail_raises(monkeypatch):
         r.chat([{"role": "user", "content": "x"}])
 
 
-def test_named_model_bypasses_rotation(monkeypatch):
-    def boom(*a, **k):
-        raise AssertionError("rotation path used; should have skipped /models call")
-    monkeypatch.setattr(requests, "get", boom)
+def test_named_model_uses_only_the_verified_pin(monkeypatch):
+    named = "meta-llama/llama-3.3-70b-instruct:free"
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: _FakeResp({"data": [
+        {"id": other, "pricing": {"prompt": "0", "completion": "0"}}
+        for other in ("openai/gpt-oss-120b:free", named)
+    ]}))
     monkeypatch.setattr(
         requests, "post",
         lambda url, headers=None, json=None, timeout=None: _FakeResp(
@@ -125,6 +127,7 @@ def test_named_model_bypasses_rotation(monkeypatch):
     r = OpenRouterRotator(api_key="sk-test", cache=MemoryCache())
     res = r.chat([{"role": "user", "content": "x"}], model="meta-llama/llama-3.3-70b-instruct:free")
     assert res.text == "direct"
+    assert res.model == named
 
 
 def test_non_rotate_status_surfaced_immediately(monkeypatch):
